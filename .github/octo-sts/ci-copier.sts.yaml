@@ -1,0 +1,18 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/octo-sts/app/refs/heads/main/pkg/octosts/octosts.TrustPolicy.json
+
+# Trust policy for the ci-copier.yml workflow (job test-generated-package-ci).
+# Only runs of that workflow on pull requests and in the merge queue (the triggers
+# of the workflow), which push the generated package to a ci/* branch.
+issuer: https://token.actions.githubusercontent.com
+# The sub claim for this org uses the immutable owner/repo IDs (not names), so this
+# pattern is the ID-based check; a renamed or recreated repo/org cannot match.
+# pull_request:  repo:...:pull_request
+# merge_group:   repo:...:ref:refs/heads/gh-readonly-queue/main/pr-<n>-<sha>
+subject_pattern: repo:Quantco@15262568/copier-template-python-open-source@826323861:(pull_request|ref:refs/heads/gh-readonly-queue/main/.+)
+claim_pattern:
+  workflow_ref: Quantco/copier-template-python-open-source/\.github/workflows/ci-copier\.yml@refs/(pull/[0-9]+/merge|heads/gh-readonly-queue/main/.+)
+  event_name: (pull_request|merge_group)
+
+permissions:
+  contents: write # push and delete the ci/* branch
+  workflows: write # the pushed commit contains .github/workflows/*
