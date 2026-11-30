@@ -41,6 +41,10 @@ jobs:
     name: Test CI of generated package (minimal-python = ${{ matrix.minimal-python-version }})
     timeout-minutes: 30
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write # cancel the runs of the ci/* branch
+      id-token: write # octo-sts
     strategy:
       matrix:
         minimal-python-version: [py311, py315]
@@ -48,8 +52,19 @@ jobs:
       - name: Check out branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ssh-key: ${{ secrets.SSH_PRIVATE_KEY }}
           fetch-depth: 0
+          persist-credentials: false
+      # Token for pushing the generated package to the ci/* branch. Pushes made with
+      # GITHUB_TOKEN do not trigger the generated package's CI, pushes with this token do.
+      # Trust policy: .github/octo-sts/ci-copier.sts.yaml
+      - name: Get octo-sts token
+        id: octo-sts
+        uses: quantco/octo-sts-action@8c88484198e6ae26faac8ff4a15ba08bd72c83ad # v0.1.1
+        with:
+          identity: ci-copier
+          # This workflow only runs on pull_request/merge_group and only pushes to ci/*
+          # branches, so it cannot trigger itself; PRs opened by the bot may run it.
+          allow-chained: true
       - name: Set up pixi
         uses: prefix-dev/setup-pixi@ad1da6449d9e506fd127fd67ab2d054a769f6a94 # v0.11.2
         with:
@@ -63,8 +78,7 @@ jobs:
           # Name of the generated package.
           # Authentication for pushing to $REPO.
           AUTH='authorization: Bearer ${{ secrets.GITHUB_TOKEN }}'
-          eval $(ssh-agent)
-          ssh-add - <<< "${{ secrets.SSH_PRIVATE_KEY }}"
+          PUSH_URL="https://x-access-token:${OCTO_STS_TOKEN}@${GITHUB_SERVER_URL#https://}/$GITHUB_REPOSITORY"
           # Set up local Git so that copier can run "git commit".
           git config --global user.email "landocalrissian@example.com"
           git config --global user.name "Lando Calrissian"
@@ -91,7 +105,7 @@ jobs:
           git commit -m "Initial commit"
           # Push the generated package's HEAD commit to a `ci/*` branch
           cid=$(git rev-parse HEAD)
-          git push -f "${GITHUB_SERVER_URL/https:\/\//git@}:$GITHUB_REPOSITORY" $cid:refs/heads/${STEPS_BRANCH_OUTPUTS_NAME}
+          git push -f "$PUSH_URL" $cid:refs/heads/${STEPS_BRANCH_OUTPUTS_NAME}
           # Use the GitHub API to wait for the generated package's CI to complete (success or failure).
           # We look for a GitHub Actions run for the HEAD commit ID.
           WORKFLOW_URL="$GITHUB_API_URL/repos/${GITHUB_REPOSITORY}/actions/runs?branch=${STEPS_BRANCH_OUTPUTS_NAME}&head_sha=${cid}"
@@ -110,21 +124,23 @@ jobs:
           fi
         env:
           STEPS_BRANCH_OUTPUTS_NAME: ${{ steps.branch.outputs.name }}
+          OCTO_STS_TOKEN: ${{ steps.octo-sts.outputs.token }}
       - name: Clean up CI branch
         if: always()
         run: |
           set -x
           AUTH='authorization: Bearer ${{ secrets.GITHUB_TOKEN }}'
-          eval $(ssh-agent)
-          ssh-add - <<< "${{ secrets.SSH_PRIVATE_KEY }}"
+          PUSH_URL="https://x-access-token:${OCTO_STS_TOKEN}@${GITHUB_SERVER_URL#https://}/$GITHUB_REPOSITORY"
 
-          git push -d "${GITHUB_SERVER_URL/https:\/\//git@}:$GITHUB_REPOSITORY" refs/heads/ci/$GITHUB_SHA-${{ matrix.minimal-python-version }}
+          git push -d "$PUSH_URL" refs/heads/ci/$GITHUB_SHA-${{ matrix.minimal-python-version }}
 
           cid=$(git rev-parse HEAD)
           for line in $(curl -Ls --header "$AUTH" "$GITHUB_API_URL/repos/${GITHUB_REPOSITORY}/actions/runs?branch=ci/${GITHUB_SHA}-${{ matrix.minimal-python-version }}&head_sha=${cid}" | jq -r ".workflow_runs | .[] | select(.status != \"completed\") | .id")
           do
             curl -Ls --header "$AUTH" --request POST "$GITHUB_API_URL/repos/${GITHUB_REPOSITORY}/actions/runs/$line/cancel" > /dev/null
           done
+        env:
+          OCTO_STS_TOKEN: ${{ steps.octo-sts.outputs.token }}
 
   finalize:
     name: Test CI of generated package (all)
