@@ -25,9 +25,9 @@ echo "Generated repo to $COPIER_PATH"
 
 [feature.lint.dependencies]
 lefthook = "*"
-insert-license-header = "*"
 ruff = "*"
-prettier = "*"
+rumdl = "*"
+yamlfmt = "*"
 tombi = "*"
 pre-commit-hooks = "*"
 typos = "*"

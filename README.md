@@ -1,12 +1,13 @@
 # copier-template-python-open-source
 
 A copier template for python packages developed at QuantCo using the [pixi](https://github.com/prefix-dev/pixi) package manager.
-For documentation on pixi see [here](https://pixi.sh).
+For documentation on pixi, see the [pixi docs](https://pixi.sh).
 
 ## Usage
 
 ```bash
-pixi exec --spec copier --spec ruamel.yaml -- copier copy --trust https://github.com/quantco/copier-template-python-open-source <destination-path>
+pixi exec --spec copier --spec ruamel.yaml -- \
+  copier copy --trust https://github.com/quantco/copier-template-python-open-source <destination-path>
 ```
 
 To update to a newer template version:
@@ -21,5 +22,6 @@ This is normal. As long as there are no merge conflict markers in the files all 
 If you want to change any answer that you gave before, run:
 
 ```bash
-pixi exec --spec copier --spec ruamel.yaml -- copier update --trust --defaults --vcs-ref=:current: --data answer_name=answer_value .
+pixi exec --spec copier --spec ruamel.yaml -- \
+  copier update --trust --defaults --vcs-ref=:current: --data answer_name=answer_value .
 ```
